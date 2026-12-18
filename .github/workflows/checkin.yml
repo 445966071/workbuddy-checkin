@@ -2,11 +2,8 @@ name: WorkBuddy 每日签到
 
 on:
   schedule:
-    # 北京时间 00:05 / 08:00 / 12:00，多时点兜底
-    # GitHub 原生 cron 是 best-effort，可能晚几分钟到几小时
-    - cron: '5 16 * * *'
-    - cron: '0 0 * * *'
-    - cron: '0 4 * * *'
+    # 北京时间 09:00 = UTC 01:00，每天一次
+    - cron: '0 1 * * *'
   workflow_dispatch:
     inputs:
       force_notify:
