@@ -1,0 +1,56 @@
+name: WorkBuddy 每日签到
+
+on:
+  schedule:
+    # 北京时间 00:05 / 08:00 / 12:00，多时点兜底
+    # GitHub 原生 cron 是 best-effort，可能晚几分钟到几小时
+    - cron: '5 16 * * *'
+    - cron: '0 0 * * *'
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+    inputs:
+      force_notify:
+        description: '强制推送一条（测试 Server 酱配置）'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: workbuddy-checkin
+  cancel-in-progress: false
+
+jobs:
+  checkin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 取出滚动令牌缓存
+        uses: actions/cache/restore@v4
+        with:
+          path: tokens.json
+          key: wb-tokens-${{ github.run_id }}
+          restore-keys: |
+            wb-tokens-
+
+      - name: 签到
+        id: sign
+        env:
+          WB_ACCESS_TOKEN: ${{ secrets.WB_ACCESS_TOKEN }}
+          WB_REFRESH_TOKEN: ${{ secrets.WB_REFRESH_TOKEN }}
+          WB_USER_ID: ${{ secrets.WB_USER_ID }}
+          SERVERCHAN_KEY: ${{ secrets.SERVERCHAN_KEY }}
+          PUSH_LEVEL: ${{ github.event.inputs.force_notify == 'true' && 'all' || 'action' }}
+          TOKEN_CACHE: tokens.json
+        run: python3 checkin.py
+
+      - name: 保存滚动令牌
+        if: always() && (steps.sign.outputs.access_token != '' || steps.sign.outputs.refresh_token != '')
+        uses: actions/cache/save@v4
+        with:
+          path: tokens.json
+          key: wb-tokens-${{ github.run_id }}
