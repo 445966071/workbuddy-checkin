@@ -42,6 +42,8 @@ jobs:
           WB_REFRESH_TOKEN: ${{ secrets.WB_REFRESH_TOKEN }}
           WB_USER_ID: ${{ secrets.WB_USER_ID }}
           SERVERCHAN_KEY: ${{ secrets.SERVERCHAN_KEY }}
+          # 国际版 WorkBuddy AI：在 Settings → Variables 建 WB_INTL=1
+          WB_INTL: ${{ vars.WB_INTL }}
           PUSH_LEVEL: ${{ github.event.inputs.force_notify == 'true' && 'all' || 'action' }}
           TOKEN_CACHE: tokens.json
         run: python3 checkin.py
