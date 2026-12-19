@@ -85,20 +85,39 @@ def load_cached_tokens() -> dict:
         return {}
 
 
-def save_cached_tokens(access: str, refresh: str) -> None:
+def save_cache(data: dict) -> None:
     if not CACHE_FILE:
         return
-    data = load_cached_tokens()
-    if access:
-        data["access_token"] = access
-    if refresh:
-        data["refresh_token"] = refresh
     try:
         with open(CACHE_FILE, "w", encoding="utf-8") as fh:
             json.dump(data, fh)
         os.chmod(CACHE_FILE, 0o600)
     except OSError:
         pass
+
+
+def save_cached_tokens(access: str, refresh: str) -> None:
+    data = load_cached_tokens()
+    if access:
+        data["access_token"] = access
+    if refresh:
+        data["refresh_token"] = refresh
+    save_cache(data)
+
+
+def today_str() -> str:
+    return datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d")
+
+
+def pushed_today() -> bool:
+    """今天是否已经推送过——保证每天至少一条，兜底轮次不重复打扰。"""
+    return load_cached_tokens().get("push_date") == today_str()
+
+
+def mark_pushed() -> None:
+    data = load_cached_tokens()
+    data["push_date"] = today_str()
+    save_cache(data)
 
 
 def request(url: str, method: str = "GET", body: dict | None = None,
@@ -270,12 +289,36 @@ def send_serverchan(title: str, content: str) -> str:
     return "failed: code=%s msg=%s" % (body.get("code"), body.get("message"))
 
 
+def build_title(result: dict) -> str:
+    """标题自带结论：微信通知栏不点开就能看到今天签没签。"""
+    action = result.get("action")
+    streak = result.get("streak_days")
+    has_streak = streak not in (None, "", "?")
+
+    if result.get("status") == "error":
+        return "❌ 签到失败"
+
+    if action == "claimed":
+        credit = result.get("credit")
+        title = "✅ 签到成功 +%s" % credit if credit not in (None, "", "?") else "✅ 签到成功"
+        return title + (" · 连签%s天" % streak if has_streak else "")
+
+    if action == "skip_already_signed":
+        return "☑️ 今日已签" + (" · 连签%s天" % streak if has_streak else "")
+
+    return "✅ 签到完成"
+
+
 def should_push(result: dict) -> bool:
+    """每天至少一条；补签成功与出错额外推，其余兜底轮次静默。"""
     if PUSH_LEVEL == "off":
         return False
     if PUSH_LEVEL == "all":
         return True
-    return result.get("status") == "error" or result.get("action") == "claimed"
+    if result.get("status") == "error" or result.get("action") == "claimed":
+        return True
+    # 今日已签：只有今天还没推过才发，避免 12 点兜底重复打扰
+    return not pushed_today()
 
 
 # ---------------------------------------------------------------- 主流程
@@ -288,8 +331,7 @@ def main() -> int:
         print("::%s::%s" % (level, result.get("msg", "").replace("\n", " ")))
 
     if should_push(result):
-        icon = "✅" if result.get("status") == "ok" else "❌"
-        title = "WorkBuddy 签到 %s" % (icon if result.get("status") == "ok" else "失败")
+        title = build_title(result)
         lines = [
             "**%s**" % result.get("msg", ""),
             "",
@@ -303,8 +345,10 @@ def main() -> int:
             lines.append("")
             lines.append("> 处理：重新导出凭据并更新 Secret")
         status = send_serverchan(title, "\n".join(lines))
-        print("[push] %s" % status)
+        print("[push] %s -> %s" % (title, status))
         result["push"] = status
+        if status.startswith("ok"):
+            mark_pushed()
         if os.environ.get("GITHUB_ACTIONS") == "true":
             tag = "notice" if status.startswith("ok") else "warning"
             print("::%s::push -> %s" % (tag, status.replace("\n", " ")))

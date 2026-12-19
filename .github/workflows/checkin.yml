@@ -2,8 +2,9 @@ name: WorkBuddy 每日签到
 
 on:
   schedule:
-    # 北京时间 09:00 = UTC 01:00，每天一次
+    # 北京时间 09:00（主跑）/ 12:00（兜底），UTC 分别为 01:00 / 04:00
     - cron: '0 1 * * *'
+    - cron: '0 4 * * *'
   workflow_dispatch:
     inputs:
       force_notify:
@@ -46,7 +47,7 @@ jobs:
         run: python3 checkin.py
 
       - name: 保存滚动令牌
-        if: always() && (steps.sign.outputs.access_token != '' || steps.sign.outputs.refresh_token != '')
+        if: always()
         uses: actions/cache/save@v4
         with:
           path: tokens.json
