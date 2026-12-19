@@ -1,0 +1,16 @@
+# 凭据 / 滚动令牌 —— 永远不要提交
+tokens.json
+secrets.txt
+wb_auth.json
+*.token
+*.secret
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# 本地日志与临时文件
+*.log
+.DS_Store
+Thumbs.db
