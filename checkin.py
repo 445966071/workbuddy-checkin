@@ -290,23 +290,23 @@ def send_serverchan(title: str, content: str) -> str:
 
 
 def build_title(result: dict) -> str:
-    """标题自带结论：微信通知栏不点开就能看到今天签没签。"""
+    """标题自带结论：微信通知栏不点开就能看出是 WB 签到、成功还是失败。"""
     action = result.get("action")
     streak = result.get("streak_days")
     has_streak = streak not in (None, "", "?")
 
     if result.get("status") == "error":
-        return "❌ 签到失败"
+        return "WB ❌ 签到失败"
 
     if action == "claimed":
         credit = result.get("credit")
-        title = "✅ 签到成功 +%s" % credit if credit not in (None, "", "?") else "✅ 签到成功"
+        title = "WB ✅ 签到成功 +%s" % credit if credit not in (None, "", "?") else "WB ✅ 签到成功"
         return title + (" · 连签%s天" % streak if has_streak else "")
 
     if action == "skip_already_signed":
-        return "☑️ 今日已签" + (" · 连签%s天" % streak if has_streak else "")
+        return "WB ☑️ 今日已签" + (" · 连签%s天" % streak if has_streak else "")
 
-    return "✅ 签到完成"
+    return "WB ✅ 签到完成"
 
 
 def should_push(result: dict) -> bool:
