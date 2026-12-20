@@ -1,7 +1,7 @@
-# 凭据 / 滚动令牌 —— 永远不要提交
+# 凭据 —— 永远不要提交
+env.txt
 tokens.json
 secrets.txt
-wb_auth.json
 *.token
 *.secret
 
@@ -10,8 +10,10 @@ __pycache__/
 *.pyc
 *.pyo
 
-# 本地日志与临时文件
+# 构建产物
+*.zip
+
+# 本地临时
 *.log
 .DS_Store
 Thumbs.db
-env.txt

@@ -10,7 +10,7 @@ WorkBuddy 每日签到 —— 腾讯云函数 SCF 版
   WB_ACCESS_TOKEN    可选，兜底用的 accessToken
   WB_USER_ID         可选，uid
   SERVERCHAN_KEY     可选，Server 酱 SendKey（SCT 开头）
-  PUSH_LEVEL         可选，action（默认）/ all / off
+  PUSH_LEVEL         可选，off 才静默；不填或其它值都会推送
   WB_INTL            可选，填 1 表示国际版 WorkBuddy AI
 
 无状态设计：refreshToken 可重复使用，每次运行现换 accessToken，

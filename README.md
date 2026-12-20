@@ -1,202 +1,187 @@
-# WorkBuddy 签到 —— 腾讯云函数 SCF 部署步骤
+# WorkBuddy 每日签到（腾讯云函数版）
 
-不用电脑、不用开任何设备。腾讯云函数每天 9:00 自动跑，结果推到微信。
+不用电脑、不用开任何设备。部署到腾讯云函数后，每天按你设定的时间自动签到，结果推到微信。
 
-**完全无状态**：每次运行现换 accessToken，不落盘、不依赖任何存储。
+**签到时间任你定** —— 在 `config.json` 里改 `checkin_time` 就行。
 
----
-
-## 零、先确认
-
-- 有一个能登录腾讯云的微信 / QQ
-- 账号已完成**实名认证**（个人认证：身份证 + 人脸识别，必须做，否则建不了函数）
+- 纯 Python 标准库，函数代码零依赖
+- 无状态设计：每次运行现换 accessToken，不落盘
+- 签到幂等：先查状态，没签才领
+- 推送标题自带结论，微信通知栏不点开就能看
 
 ---
 
-## 一、开通云函数
+## 快速开始（3 步）
 
-1. 打开 https://console.cloud.tencent.com/scf
-2. 微信扫码登录（没注册过会引导注册）
-3. 首次进入会提示开通服务，点**开通**
-4. 如果卡在实名认证，去 https://console.cloud.tencent.com/developer 做认证
+### 0. 准备
 
----
+- 一个腾讯云账号（已完成**实名认证**，否则建不了函数）
+- 一个 WorkBuddy 账号
+- 一个 Server 酱 SendKey（[sct.ftqq.com](https://sct.ftqq.com) 微信扫码，免费 5 条/天）
 
-## 二、创建函数
+### 1. 克隆并安装依赖
 
-1. 左侧 **函数管理** → **函数列表** → 顶部 **新建**
-2. 选 **从头开始**
-3. 按下表填写：
-
-| 项 | 值 |
-|---|---|
-| 函数类型 | 事件函数 |
-| 函数名称 | `workbuddy-checkin` |
-| 地域 | 选离你近的，如 `广州` 或 `上海` |
-| 运行环境 | **Python 3.9**（3.10 / 3.12 也行） |
-| 提交方法 | **本地上传 ZIP 包** |
-| 函数代码 | 上传本目录的 `workbuddy-scf.zip` |
-| 执行方法 | `index.main_handler` |
-
-4. 展开 **高级配置**：
-
-| 项 | 值 |
-|---|---|
-| 内存 | 128 MB |
-| 超时时间 | 30 秒 |
-| 初始化超时 | 10 秒 |
-| 环境变量 | 见下一步 |
-
-5. 点 **完成**
-
----
-
-## 三、填环境变量
-
-创建后在 **函数配置** → **编辑** → **环境变量**，加这几条：
-
-| Key | Value | 必填 |
-|---|---|---|
-| `WB_REFRESH_TOKEN` | 见 `env.txt` | ✅ |
-| `WB_USER_ID` | 见 `env.txt` | 建议填 |
-| `SERVERCHAN_KEY` | 见 `env.txt` | 方糖 SendKey |
-| `PUSH_LEVEL` | `action` | 可选 |
-
-> `env.txt` 里就是这三个值，直接整行复制，别漏字符。
-> `WB_REFRESH_TOKEN` 是 1600 多字符的 JWT，复制时注意不要断行。
-
-保存。
-
----
-
-## 四、配定时触发器
-
-1. 函数页 → **触发器管理** → **创建触发器**
-2. 按下表填：
-
-| 项 | 值 |
-|---|---|
-| 触发方式 | **定时触发** |
-| 触发器名称 | `daily-9am` |
-| Cron 表达式 | `0 0 9 * * * *` |
-| 附加信息 | 留空 |
-
-3. 保存
-
-**关于 Cron**：腾讯云 SCF 用 7 个字段，顺序是
-
-```
-秒 分 时 日 月 星期 年
-0  0  9  *  *  *     *     ← 每天 09:00:00
+```bash
+# fork 之后 clone 你自己的仓库
+git clone https://github.com/你的用户名/workbuddy-checkin.git
+cd workbuddy-checkin
+pip3 install -r requirements.txt
 ```
 
-时区默认 **UTC+8（北京时间）**，不用换算。
+> 只需要腾讯云 SDK，函数代码本身零依赖。
 
-> 如果界面给了可视化编辑器，直接选「每天 09:00」即可。
+### 2. 登录 WorkBuddy（设备码授权）
+
+```bash
+python3 login.py --save
+```
+
+会打印一个授权链接 → **发到微信里点开** → 登录并授权 → 自动把 refreshToken 写进 `env.txt`。
+
+> ⚠️ 必须用**微信**打开链接。手机浏览器会被跳去小程序，授权走不完。
+>
+> 国际版加 `--intl`。
+
+### 3. 部署到腾讯云
+
+```bash
+python3 deploy_scf.py --invoke
+```
+
+按提示输入腾讯云 SecretId / SecretKey（建议用子账号只给 `QcloudSCFFullAccess` 权限），脚本会自动：
+
+| 步骤 | 说明 |
+|---|---|
+| 判断函数是否已存在 | 存在就更新，不存在就新建 |
+| 上传代码 | 自动打包 `index.py` |
+| 配环境变量 | 从 `env.txt` 读取 |
+| 设定内存 / 超时 | 128MB / 30 秒 |
+| 建定时触发器 | 按 `config.json` 的签到时间 |
+| 立即调用一次 | `--invoke` 参数 |
+
+完成！
 
 ---
 
-## 五、测试
+## 自定义签到时间
 
-1. 函数页 → **函数代码** → 右上角 **测试**
-2. 测试模板选「空事件」→ **测试运行**
-3. 看**返回结果**，应该是：
+改 `config.json` 的 `checkin_time`，重跑一次 `deploy_scf.py` 即可（会删掉旧触发器重建，幂等安全）：
 
 ```json
 {
-  "status": "ok",
-  "action": "skip_already_signed",
-  "time": "2026-12-20 11:12:53",
-  "streak_days": 25,
-  "today_credit": 100,
-  "msg": "今日已签到，无需重复领取",
-  "push": "ok: pushid=76731148"
+  "checkin_time": "07:30",
+  "region": "ap-beijing",
+  "function_name": "workbuddy-checkin",
+  "trigger_name": "daily-checkin",
+  "memory_mb": 128,
+  "timeout_s": 30
 }
 ```
 
-| action | 含义 |
+| 字段 | 说明 |
 |---|---|
-| `claimed` | 领到了，+100 积分 |
-| `skip_already_signed` | 今天已签过，正常 |
-| `error` | 失败，看 `msg` |
+| `checkin_time` | 任意时间，`HH:MM` 格式，**北京时间** |
+| `region` | 腾讯云地域，如 `ap-beijing` / `ap-shanghai` / `ap-guangzhou` |
+| `function_name` | 函数名，可自定义 |
+| `trigger_name` | 触发器名 |
+| `memory_mb` | 内存，默认 128 |
+| `timeout_s` | 超时秒数，默认 30 |
 
-`push` 那行 `ok: pushid=...` 表示微信推送已发出。
-
-4. 也可以在 **日志查询** 里看完整输出
-
----
-
-## 六、验证自动运行
-
-触发器建好后，第二天 09:00 会自动跑。想立刻确认触发器生效：
-
-- **触发器管理** 里能看到 `daily-9am`，状态正常
-- 第二天看 **日志查询** 有没有 09:00 的调用记录
-- 微信有没有收到 `WB ✅ 签到成功 +100 · 连签26天`
-
----
-
-## 七、日常维护
-
-### 唯一要做的：每 30 天换一次 refreshToken
-
-`refreshToken` 有效期 30 天。到期后函数会返回：
-
-```json
-{"status": "error", "msg": "拿不到 accessToken，refreshToken 可能已过期"}
-```
-
-微信也会收到 `WB ❌ 签到失败`。
-
-换法：
-
-1. 在任意能跑 curl 的地方重新走设备码授权（步骤见下）
-2. 拿到新的 `refreshToken`
-3. 腾讯云 → 函数配置 → 环境变量 → 改 `WB_REFRESH_TOKEN` → 保存
-
-**重新拿 refreshToken**：
+也可以临时指定，不用改文件：
 
 ```bash
-# ① 拿授权链接
-curl -s -X POST 'https://copilot.tencent.com/v2/plugin/auth/state?platform=CLI' \
-  -H 'User-Agent: CLI/2.63.2 CodeBuddy/2.63.2' \
-  -H 'Content-Type: application/json' -d '{}'
-# → {"data":{"state":"<STATE>","authUrl":"https://copilot.tencent.com/login?platform=CLI&state=<STATE>"}}
-
-# ② authUrl 发到微信，在微信里点开授权
-
-# ③ 换令牌
-curl -s "https://copilot.tencent.com/v2/plugin/auth/token?state=<STATE>" \
-  -H 'User-Agent: CLI/2.63.2 CodeBuddy/2.63.2'
+python3 deploy_scf.py --time 07:30 --region ap-shanghai --invoke
 ```
 
-> 一定要在**微信里**点开授权链接，浏览器会被跳去小程序卡住。
+> 腾讯云 SCF 定时触发器统一按 **UTC+8 北京时间** 运行，不用换算时区。
+
+**验证**：跑 `--invoke` 返回里看 `"push"` 字段：
+
+- `ok: pushid=...` → 推送送达
+- `skipped: 未配置 SERVERCHAN_KEY` → 没配推送
+- `serverchan failed: ...` → 看原因（额度用完 / key 失效）
+
+---
+
+## 环境变量
+
+`deploy_scf.py` 从环境变量读，没有的从 `env.txt` 补。适合 CI 或脚本化部署：
+
+| Key | 必填 | 说明 |
+|---|---|---|
+| `WB_REFRESH_TOKEN` | ✅ | `login.py` 拿到的 refreshToken，30 天有效 |
+| `WB_USER_ID` | 建议 | uid，`login.py --save` 会自动写入 |
+| `WB_ACCESS_TOKEN` | 可选 | 仅当 refreshToken 换不出令牌时用作兜底 |
+| `SERVERCHAN_KEY` | 推送用 | Server 酱 SendKey，`SCT` 开头 |
+| `PUSH_LEVEL` | 可选 | `action`（默认）/ `off` |
+| `WB_INTL` | 可选 | 填 `1` 表示国际版 WorkBuddy AI |
+| `TENCENT_SECRET_ID` | 脚本用 | 腾讯云 SecretId |
+| `TENCENT_SECRET_KEY` | 脚本用 | 腾讯云 SecretKey |
+
+`WB_INTL` 和 `PUSH_LEVEL` 只影响函数运行；前两个腾讯云密钥影响部署脚本。
+
+---
+
+## 日常维护
+
+### refreshToken 每 30 天过期
+
+到期后函数返回「拿不到 accessToken」，微信收到 `WB ❌ 签到失败`。
+
+重新拿一次，再部署：
+
+```bash
+python3 login.py --save
+python3 deploy_scf.py
+```
+
+`login.py --save` 会更新 `env.txt` 里的 token，`deploy_scf.py` 会把它推到函数环境变量。
+
+### 函数超时
+
+默认 30 秒。正常一次运行约 2 秒，够用。
 
 ### 免费额度
 
-腾讯云 SCF 每月免费：
-
-- 100 万次调用
-- 40 万 GBs 资源使用量
-
-每天 1 次 × 128MB × 约 2 秒 ≈ 每天 0.00007 GBs，**用不到额度的万分之一**，不会产生任何费用。
-
-### 出问题看哪里
-
-| 现象 | 排查 |
-|---|---|
-| 函数超时 | 超时时间调到 30 秒 |
-| `拿不到 accessToken` | refreshToken 过期，重换 |
-| `令牌失效` | accessToken 被拒，重换 refreshToken |
-| 没收到微信 | 检查 `SERVERCHAN_KEY` 是否 `SCT` 开头、额度是否用完（免费 5 条/天） |
-| 触发器没跑 | 触发器管理里确认状态、Cron 是否正确 |
+腾讯云 SCF 每月免费 100 万次调用 + 40 万 GBs，每天 1 次完全在额度内，**不产生费用**。
 
 ---
 
-## 文件
+## 常见问题
+
+**能多账号吗？**
+当前是单账号版。多账号可以复制一份函数、换一套环境变量和 `function_name`。
+
+**为什么必须实名认证？**
+腾讯云创建函数强制要求。个人认证即可（身份证 + 人脸）。
+
+**部署脚本报 SDK 缺失？**
+`pip3 install -r requirements.txt`。
+
+**登录链接点开后一直卡住？**
+用微信打开，不要用浏览器。浏览器会被跳到小程序卡住。
+
+**签到时间改了没生效？**
+`deploy_scf.py` 会自动删旧触发器重建。在腾讯云控制台 → 触发器管理确认 cron 表达式是否更新。
+
+**不想用了？**
+腾讯云控制台删掉函数即可，或调 `DeleteFunction`。
+
+---
+
+## 项目结构
 
 | 文件 | 说明 |
 |---|---|
-| `index.py` | 函数代码，入口 `main_handler` |
-| `workbuddy-scf.zip` | 上传用的部署包 |
-| `env.txt` | 环境变量值，**填完就删** |
+| `index.py` | 函数代码，入口 `main_handler`，零依赖 |
+| `login.py` | 设备码授权登录，拿 refreshToken |
+| `deploy_scf.py` | 一键部署到腾讯云 SCF |
+| `config.json` | 签到时间、地域、函数名等配置 |
+| `requirements.txt` | 部署脚本的依赖（腾讯云 SDK） |
+| `env.txt` | **本地凭据，不入库**，首次部署时自动生成 |
+
+---
+
+## 免责
+
+仅供个人学习与自用。签到活动规则由 WorkBuddy 官方决定并可能随时变更，使用风险自负。

@@ -1,0 +1,8 @@
+{
+  "checkin_time": "09:00",
+  "region": "ap-beijing",
+  "function_name": "workbuddy-checkin",
+  "trigger_name": "daily-checkin",
+  "memory_mb": 128,
+  "timeout_s": 30
+}
