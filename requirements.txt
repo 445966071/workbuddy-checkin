@@ -1,1 +1,1 @@
-tencentcloud-sdk-python-scf>=3.0.0
+tencentcloud-sdk-python-scf>=3.0.1064

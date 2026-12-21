@@ -169,6 +169,8 @@ def create_function(client, cfg, zip_bytes, env_vars):
     env_obj = build_env_object(env_vars)
     if env_obj is not None:
         req.Environment = env_obj
+    # 不自动创建 CLS 日志主题：日志投递要额外开通日志服务并按量计费
+    req.AutoCreateClsTopic = False
     return client.CreateFunction(req).RequestId
 
 
@@ -179,6 +181,8 @@ def update_function(client, cfg, zip_bytes, env_vars):
     code_req.Handler = ENTRY
     code_req.ZipFile = base64.b64encode(zip_bytes).decode()
     client.UpdateFunctionCode(code_req)
+    # 上一步会让函数进入 Updating，等它回到 Active 再改配置
+    wait_active(client, cfg["function_name"])
 
     cfg_req = models.UpdateFunctionConfigurationRequest()
     cfg_req.FunctionName = cfg["function_name"]
@@ -187,7 +191,36 @@ def update_function(client, cfg, zip_bytes, env_vars):
     env_obj = build_env_object(env_vars)
     if env_obj is not None:
         cfg_req.Environment = env_obj
+    # 关掉日志投递：不往 CLS 写日志，就不会产生日志服务费用
+    cfg_req.ClsLogsetId = ""
+    cfg_req.ClsTopicId = ""
+    cfg_req.IgnoreSysLog = True
     return client.UpdateFunctionConfiguration(cfg_req).RequestId
+
+
+def wait_active(client, name, timeout=90):
+    """等函数离开 Creating / Updating，否则后续操作会报「当前函数状态无法进行此操作」。"""
+    import time
+    from tencentcloud.scf.v20180416 import models
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        req = models.GetFunctionRequest()
+        req.FunctionName = name
+        if client.GetFunction(req).Status == "Active":
+            return True
+        time.sleep(3)
+    return False
+
+
+def disable_log_delivery(client, cfg):
+    """显式清空日志集/主题并忽略系统日志，确保新建的函数也不往 CLS 写日志。"""
+    from tencentcloud.scf.v20180416 import models
+    req = models.UpdateFunctionConfigurationRequest()
+    req.FunctionName = cfg["function_name"]
+    req.ClsLogsetId = ""
+    req.ClsTopicId = ""
+    req.IgnoreSysLog = True
+    return client.UpdateFunctionConfiguration(req).RequestId
 
 
 def ensure_trigger(client, cfg, cron):
@@ -277,7 +310,11 @@ def main():
     else:
         rid = create_function(client, cfg, zip_bytes, env_vars)
         print("✅ 函数已创建  requestId=%s" % rid)
+        # 新建后云端会补建默认日志主题，这里再显式关一次
+        wait_active(client, cfg["function_name"])
+        print("日志投递已关闭  requestId=%s" % disable_log_delivery(client, cfg))
 
+    wait_active(client, cfg["function_name"])
     print("触发器 %s：%s" % (cfg["trigger_name"], ensure_trigger(client, cfg, cron)))
 
     if args.invoke:
