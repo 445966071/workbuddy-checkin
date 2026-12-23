@@ -1,8 +1,11 @@
 {
   "checkin_time": "09:00",
+  "travel_times": ["08:00", "12:30", "16:45", "21:00"],
+  "travel_location_id": 0,
+  "travel_trigger_prefix": "travel",
   "region": "ap-beijing",
   "function_name": "workbuddy-checkin",
   "trigger_name": "daily-checkin",
   "memory_mb": 128,
-  "timeout_s": 30
+  "timeout_s": 60
 }

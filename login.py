@@ -167,8 +167,8 @@ def main():
                 print("WB_USER_ID=%s" % uid)
             if args.save:
                 entries = {"WB_REFRESH_TOKEN": refresh}
-                if uid:
-                    entries["WB_USER_ID"] = uid
+                # 没取到新 uid 时清掉旧值，避免残留上一个账号的 uid
+                entries["WB_USER_ID"] = uid or None
                 # 国际版写 1，国内版删掉这一行，避免上次的选择残留
                 entries["WB_INTL"] = "1" if args.intl else None
                 write_env(entries)
@@ -176,6 +176,10 @@ def main():
             else:
                 print("\n把上面的 WB_REFRESH_TOKEN 填进 env.txt，或重跑时加 --save 自动写入。")
             return 0
+        status_code = int(env.get("_status") or 0)
+        if status_code in (401, 403, 404):
+            print("❌ 授权状态查询失败（HTTP %s），重跑一次拿新链接" % status_code)
+            return 1
         elapsed = time.time() - started
         if elapsed >= args.wait:
             print("❌ 等待授权超时（%ds），重跑一次拿新链接" % int(args.wait))
